@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { finishBook, deleteBook, getBook } from "@/lib/db";
+import { finishBook, deleteBook, getBook, setBookReadingOffset } from "@/lib/db";
 
 export async function GET(
   request: Request,
@@ -31,6 +31,23 @@ export async function DELETE(
   } catch (error) {
     return NextResponse.json(
       { error: "Failed to delete book" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  try {
+    const { reading_offset } = await request.json();
+    await setBookReadingOffset(id, reading_offset ?? 0);
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return NextResponse.json(
+      { error: "Failed to update reading offset" },
       { status: 500 }
     );
   }

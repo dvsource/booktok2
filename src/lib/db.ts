@@ -17,6 +17,7 @@ export interface Book {
   author?: string;
   total_words?: number;
   created_at: string;
+  reading_offset: number;
 }
 
 export interface WordOccurrenceView {
@@ -58,16 +59,50 @@ export async function getBook(id: string): Promise<Book | null> {
   return data;
 }
 
-export async function getWordOccurrences(bookId: string): Promise<WordOccurrenceView[]> {
+export interface WordOccurrencesPage {
+  items: WordOccurrenceView[];
+  total: number;
+  hasMore: boolean;
+}
+
+export async function getWordOccurrencesPage(
+  bookId: string,
+  limit: number,
+  offset: number,
+  readingPosition: number = 0
+): Promise<WordOccurrencesPage> {
   const supabase = getSupabase();
-  const { data, error } = await supabase
+  let query = supabase
     .from("word_occurrences_view")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("book_id", bookId)
     .order("position", { ascending: true });
 
+  if (readingPosition > 0) {
+    query = query.gte("position", readingPosition);
+  }
+
+  const { data, error, count } = await query.range(offset, offset + limit - 1);
+
   if (error) throw error;
-  return data || [];
+  const total = count ?? 0;
+  return {
+    items: data || [],
+    total,
+    hasMore: offset + limit < total,
+  };
+}
+
+export async function setBookReadingOffset(
+  bookId: string,
+  readingOffset: number
+): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("books")
+    .update({ reading_offset: readingOffset })
+    .eq("id", bookId);
+  if (error) throw error;
 }
 
 export async function archiveWord(wordId: string): Promise<number> {

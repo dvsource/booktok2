@@ -5,6 +5,7 @@ export interface Book {
   total_words: number;
   processed_at: string;
   created_at: string;
+  reading_offset: number;
 }
 
 export interface Word {

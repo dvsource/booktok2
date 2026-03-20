@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
+import { useLongPress } from "use-long-press";
 
 interface SwipeableWordItemProps {
   word: string;
@@ -11,6 +12,7 @@ interface SwipeableWordItemProps {
   onArchive: () => void;
   onFavorite: () => void;
   onExpand: () => void;
+  onLongPress: () => void;
   isExpanded: boolean;
   expandedContent?: React.ReactNode;
 }
@@ -23,14 +25,16 @@ export function SwipeableWordItem({
   onArchive,
   onFavorite,
   onExpand,
+  onLongPress,
   isExpanded,
   expandedContent,
 }: SwipeableWordItemProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  // Track whether a long-press just fired so the subsequent click doesn't expand
+  const longPressJustFired = useRef(false);
   const x = useMotionValue(0);
 
-  // Card tilt and action reveals driven by drag position
   const rotate = useTransform(x, [-140, 0, 140], [-5, 0, 5]);
   const archiveReveal = useTransform(x, [-110, -15], [1, 0]);
   const favoriteReveal = useTransform(x, [15, 110], [0, 1]);
@@ -41,26 +45,43 @@ export function SwipeableWordItem({
     setIsDragging(false);
     const currentX = x.get();
     if (currentX < -55) {
-      // Archive: fly the card out to the left, then call onArchive
       setArchiving(true);
     } else if (currentX > 55) {
-      // Favorite: call immediately, dragConstraints springs card back naturally
       onFavorite();
     }
   };
 
+  // Long-press on the inner content div — cancelOnMovement prevents conflicts with drag
+  const longPressBind = useLongPress(
+    () => {
+      longPressJustFired.current = true;
+      onLongPress();
+    },
+    {
+      threshold: 480,
+      captureEvent: true,
+      cancelOnMovement: 8,
+    }
+  );
+
+  const handleContentClick = () => {
+    if (isDragging) return;
+    if (longPressJustFired.current) {
+      longPressJustFired.current = false;
+      return;
+    }
+    onExpand();
+  };
+
   return (
-    <div className="relative mb-3">
-      {/* Action backgrounds — clipped to card shape, stays put while card slides */}
+    <div className="relative">
+      {/* Action backgrounds */}
       <div className="absolute inset-0 rounded-2xl overflow-hidden flex pointer-events-none">
         <motion.div
           className="flex-1 bg-red-500 flex items-center pl-5"
           style={{ opacity: archiveBg }}
         >
-          <motion.div
-            style={{ opacity: archiveReveal }}
-            className="flex items-center gap-2 text-white"
-          >
+          <motion.div style={{ opacity: archiveReveal }} className="flex items-center gap-2 text-white">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="3 6 5 6 21 6" />
               <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
@@ -73,10 +94,7 @@ export function SwipeableWordItem({
           className="flex-1 bg-amber-400 flex items-center justify-end pr-5"
           style={{ opacity: favoriteBg }}
         >
-          <motion.div
-            style={{ opacity: favoriteReveal }}
-            className="flex items-center gap-2 text-white"
-          >
+          <motion.div style={{ opacity: favoriteReveal }} className="flex items-center gap-2 text-white">
             <span className="text-sm font-semibold">
               {isFavorite ? "Unfavorite" : "Favorite"}
             </span>
@@ -106,7 +124,12 @@ export function SwipeableWordItem({
         style={{ x, rotate }}
         className="relative bg-card rounded-2xl border border-border shadow-sm cursor-grab active:cursor-grabbing select-none"
       >
-        <div onClick={() => !isDragging && onExpand()} className="p-4">
+        {/* Long-press + tap area — separate from the Framer Motion drag div */}
+        <div
+          {...longPressBind()}
+          onClick={handleContentClick}
+          className="p-4"
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap min-w-0">
               <span className="font-bold text-base text-fg leading-tight">{word}</span>
